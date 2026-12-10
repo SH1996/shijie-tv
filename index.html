@@ -676,10 +676,13 @@ function initial(n){return n.replace(/CCTV-?/i,'C').replace(/卫视|频道|电�
 function catOf(c){return c==='custom'?'我的':(CATNAME[c]||'频道')}
 function byCategory(cat){return cat==='all'?ALL.filter(c=>c.c!=='custom').concat(ALL.filter(c=>c.c==='custom')):ALL.filter(c=>c.c===cat)}
 function usableLines(ch){
-  return (ch.u||[]).filter(u=>u).filter(u=>{
+  const list=(ch.u||[]).filter(u=>u).filter(u=>{
     if(!set.allowHttp && isHttps() && u.startsWith('http://')) return false;
     return true;
   });
+  // HTTPS 页面下优先走 HTTPS 线路，避免混合内容必然失败、白等一轮超时
+  if(isHttps()) return [...list].sort((a,b)=>(b.startsWith('https')?1:0)-(a.startsWith('https')?1:0));
+  return list;
 }
 function proxied(u){
   if(!set.proxy) return u;
