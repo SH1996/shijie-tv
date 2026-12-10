@@ -804,7 +804,9 @@ function renderGrid(){
     g.innerHTML=list.map(tileHTML).join('');
   }
   const base=st.cat==='all'?'全部':CATS.find(c=>c.k===st.cat).n;
-  $('#gridTitle').childNodes[0].nodeValue=(set.scope==='play'&&isHttps()?base+' · 可播放':base+'频道')+' ';
+  let title=base+'频道';
+  if(set.scope==='play'&&isHttps()) title=st.cat==='all'?'可播放频道':base+' · 可播放';
+  $('#gridTitle').childNodes[0].nodeValue=title+' ';
   $('#gridCount').textContent=list.length+' 个';
   if(isHttps()) $('#scopeNoteTxt').innerHTML=set.scope==='play'
     ? `只列出<b style="color:#c9d0dc">实测能直接播放</b>的 ${playCount()} 个频道；其余仅有 HTTP 源，被浏览器拦截。`
