@@ -530,9 +530,9 @@ textarea.input{height:110px;padding:11px 13px;line-height:1.55;resize:none;font-
       <div class="sw" id="swNative"></div>
     </div>
     <div class="row" id="rowProxy">
-      <div class="rl"><b>代理模板</b><small>可选。用 {url} 占位，例如 https://your-proxy/?url={url}</small></div>
+      <div class="rl"><b>反代地址</b><small>填 Cloudflare Worker 模板，用 {url} 占位。填好立刻解锁全部频道</small></div>
     </div>
-    <div class="fld"><input class="input" id="inpProxy" placeholder="https://your-proxy/?url={url}" spellcheck="false"></div>
+    <div class="fld"><input class="input" id="inpProxy" placeholder="https://xxx.workers.dev/?url={url}" spellcheck="false" autocomplete="off" autocapitalize="off" style="font-size:16px"></div>
 
     <div class="sec" style="margin-top:18px"><h3>自定义频道</h3></div>
     <p class="note" style="margin:8px 0 12px">粘贴 m3u8 直播地址，或导入 M3U 播放列表，加入后归入「我的频道」。</p>
@@ -662,9 +662,11 @@ textarea.input{height:110px;padding:11px 13px;line-height:1.55;resize:none;font-
   <h4 id="limTitle">此频道在网页版打不开</h4>
   <p class="desc" id="limDesc">它只有 HTTP 直播源，浏览器在 HTTPS 页面下会拦截这类请求。</p>
   <div class="lim-list">
-    <div class="lim-i"><em>1</em><p><b>下载到本地打开</b>：把 index.html 存到手机，双击用浏览器打开，HTTP 源就不再被拦。</p></div>
-    <div class="lim-i"><em>2</em><p><b>配置代理</b>：在「我的 → 代理模板」填一个 HTTPS 反代，可解锁全部频道。</p></div>
-    <div class="lim-i"><em>3</em><p><b>换同类台</b>：同频道常有其他可播线路，先看推荐里的高亮频道。</p></div>
+    <div class="lim-i" id="limProxy" style="cursor:pointer">
+      <em>1</em><p><b>配置反代（推荐）</b>：填一个 Cloudflare Worker 地址，全部频道一次解锁。<span style="color:#ff9a5c;font-weight:700">点这里去配置 ›</span></p>
+    </div>
+    <div class="lim-i"><em>2</em><p><b>下载到本地打开</b>：把 index.html 存到手机，用浏览器打开本地文件，HTTP 源就不再被拦。</p></div>
+    <div class="lim-i"><em>3</em><p><b>换同类台</b>：同频道常有其他可播线路，先看下方推荐里的频道。</p></div>
   </div>
   <div style="display:flex;gap:9px">
     <button class="btn btn-primary" id="limTry" style="flex:1;justify-content:center">仍然尝试</button>
@@ -729,11 +731,12 @@ function catOf(c){return c==='custom'?'我的':(CATNAME[c]||'频道')}
 function byCategory(cat){return cat==='all'?ALL.filter(c=>c.c!=='custom').concat(ALL.filter(c=>c.c==='custom')):ALL.filter(c=>c.c===cat)}
 /* 网页版（HTTPS）只显示实测可播的频道，避免点了必然失败 */
 function scoped(list){
+  if(isHttps()&&set.proxy) return list;            // 配了反代 → 全部解锁
   if(set.scope==='play'&&isHttps()) return list.filter(c=>c.p);
   return list;
 }
-function isLimited(ch){return isHttps()&&!ch.p}
-function playCount(){return ALL.filter(c=>c.p).length}
+function isLimited(ch){return isHttps()&&!ch.p&&!set.proxy}
+function playCount(){return (isHttps()&&set.proxy)?ALL.length:ALL.filter(c=>c.p).length}
 function usableLines(ch){
   const list=(ch.u||[]).filter(u=>u).filter(u=>{
     if(!set.allowHttp && isHttps() && u.startsWith('http://')) return false;
@@ -786,7 +789,7 @@ function renderTabs(){
 
 function tileHTML(ch){
   const now=st.ch&&st.ch.n===ch.n?'now':'';
-  const off=(isHttps()&&!ch.p)?'off':'';
+  const off=(isHttps()&&!ch.p&&!set.proxy)?'off':'';
   return `<button class="tile ${now} ${off}" data-n="${ch.n}">
     <span class="no">${String(ch.id).padStart(3,'0')}</span><span class="live"></span>
     <span class="lk">本地</span>
@@ -803,15 +806,19 @@ function renderGrid(){
   }else{
     g.innerHTML=list.map(tileHTML).join('');
   }
+  const prx=isHttps()&&!!set.proxy;
   const base=st.cat==='all'?'全部':CATS.find(c=>c.k===st.cat).n;
   let title=base+'频道';
-  if(set.scope==='play'&&isHttps()) title=st.cat==='all'?'可播放频道':base+' · 可播放';
+  if(!prx&&set.scope==='play'&&isHttps()) title=st.cat==='all'?'可播放频道':base+' · 可播放';
   $('#gridTitle').childNodes[0].nodeValue=title+' ';
   $('#gridCount').textContent=list.length+' 个';
-  if(isHttps()) $('#scopeNoteTxt').innerHTML=set.scope==='play'
-    ? `只列出<b style="color:#c9d0dc">实测能直接播放</b>的 ${playCount()} 个频道；其余仅有 HTTP 源，被浏览器拦截。`
-    : `带「本地」标记的频道只有 HTTP 源，HTTPS 页面下无法播放，点开可看解决办法。`;
-  $('#scope').classList.toggle('hide',!isHttps());
+  if(isHttps()){
+    if(prx) $('#scopeNoteTxt').innerHTML=`<b style="color:#2ee6a8">反代已生效</b> · 全部 ${ALL.length} 个频道都能播，HTTP 源由你的 Worker 转发。`;
+    else $('#scopeNoteTxt').innerHTML=set.scope==='play'
+      ? `只列出<b style="color:#c9d0dc">实测能直接播放</b>的 ${playCount()} 个频道；其余仅有 HTTP 源，被浏览器拦截。`
+      : `带「本地」标记的频道只有 HTTP 源，HTTPS 页面下无法播放，点开可看解决办法。`;
+  }
+  $('#scope').classList.toggle('hide',!isHttps()||prx);
   $('#scopeNote').classList.toggle('hide',!isHttps());
   $('#scPlay').textContent=playCount();
   $('#scAll').textContent=ALL.length;
@@ -847,8 +854,9 @@ function renderHero(){
 
 function renderMe(){
   const lines=ALL.reduce((a,c)=>a+(c.u||[]).length,0);
-  const cats=new Set(ALL.map(c=>c.c)).size;
-  $('#meStats').innerHTML=`<div><b>${ALL.length}</b><small>频道总数</small></div><div><b>${playCount()}</b><small>可直接播放</small></div><div><b>${lines}</b><small>线路总数</small></div>`;
+  const prx=isHttps()&&!!set.proxy;
+  $('#meStats').innerHTML=`<div><b>${ALL.length}</b><small>频道总数</small></div><div><b>${playCount()}</b><small>${prx?'全部可播':'可直接播放'}</small></div><div><b>${lines}</b><small>线路总数</small></div>`;
+  const inp=$('#inpProxy');if(inp&&document.activeElement!==inp)inp.value=set.proxy||'';
 }
 function renderCats(){
   const items=CATS.filter(c=>c.k!=='all').map(c=>{
@@ -863,7 +871,7 @@ function renderCats(){
       <span class="glow" style="background:radial-gradient(circle,${g[0]},transparent 68%)"></span>
       <span class="cl">${lg}</span>
       <span class="cnt">${it.c}</span>
-      <b>${it.n}</b><small>${isHttps()?it.p+' 可播 / '+it.c+' 个':it.c+' 个频道'}</small>
+      <b>${it.n}</b><small>${isHttps()?(set.proxy?it.c+' 个 · 全部可播':it.p+' 可播 / '+it.c+' 个'):it.c+' 个频道'}</small>
     </button>`;
   }).join('')||'<div class="empty"><p>暂无分类</p></div>';
 }
@@ -1164,7 +1172,22 @@ $('#fileM3u').onchange=e=>{
   e.target.value='';
 };
 $('#inpProxy').value=set.proxy||'';
-$('#inpProxy').onchange=e=>{set.proxy=e.target.value.trim();LS.set('tv.set',set);toast(set.proxy?'代理已启用':'代理已关闭')};
+$('#inpProxy').onchange=e=>{
+  let v=e.target.value.trim();
+  if(v&&!/^https?:\/\//i.test(v)){toast('地址要以 https:// 开头');return}
+  if(v&&v.indexOf('{url}')<0){toast('模板里必须有 {url} 占位');return}
+  set.proxy=v;LS.set('tv.set',set);
+  renderHero();renderTabs();renderGrid();renderCats();renderMe();
+  toast(v?`反代已启用 · 解锁全部 ${ALL.length} 个频道`:'已关闭反代',2400);
+  if(st.ch){const ln=st.line;setTimeout(()=>{st.line=ln;play()},260)}
+};
+$('#limProxy').onclick=()=>{
+  hideSheets();switchTab('me');
+  setTimeout(()=>{
+    const el=$('#inpProxy');
+    try{el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true})}catch(x){}
+  },320);
+};
 function bindSwitch(sel,key){
   $(sel).classList.toggle('on',!!set[key]);
   $(sel).onclick=()=>{set[key]=!set[key];$(sel).classList.toggle('on',set[key]);LS.set('tv.set',set);haptic();
